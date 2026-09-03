@@ -58,7 +58,7 @@
 
         const attendeesHtml = (ev.attendees && ev.attendees.length)
             ? '<ul class="attendee-list">' + ev.attendees.map(a =>
-                `<li>${escapeHtml(a.name)} <span class="attendee-status status-${a.response}">${RESPONSE_LABEL[a.response] || a.response}</span></li>`
+                `<li><span>${escapeHtml(a.name)}</span><span class="attendee-status status-${a.response}">${RESPONSE_LABEL[a.response] || a.response}</span></li>`
               ).join('') + '</ul>'
             : '<span class="modal-empty">Tidak ada data peserta</span>';
 

@@ -6,8 +6,4 @@ services:
     ports:
       - "8081:80"
     volumes:
-      - ./config.php:/var/www/html/config.php:ro
-      - storage:/var/www/html/storage
-
-volumes:
-  storage:
+      - .:/var/www/html
