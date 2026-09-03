@@ -25,16 +25,28 @@ body {
 
 .topbar {
     display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 16px 24px;
+    flex-direction: column;
+    gap: 14px;
+    padding: 14px 24px 18px;
     background: #fff;
     border-bottom: 1px solid var(--border-color);
-    flex-wrap: wrap;
-    gap: 12px;
     position: sticky;
     top: 0;
     z-index: 10;
+}
+
+.topbar-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
+.topbar-top-right {
+    display: flex;
+    align-items: center;
+    gap: 10px;
 }
 
 .topbar-brand {
@@ -58,16 +70,86 @@ body {
     letter-spacing: -0.01em;
 }
 
-.topbar-controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
-
-.date-nav {
+.date-hero {
     display: flex;
     align-items: center;
-    gap: 6px;
-    background: var(--bg-page);
-    border: 1px solid var(--border-color);
+    justify-content: center;
+    gap: 18px;
+}
+
+.date-nav-btn {
+    flex-shrink: 0;
+    width: 34px;
+    height: 34px;
     border-radius: 10px;
-    padding: 3px;
+    border: 1px solid var(--border-color);
+    background: #fff;
+    color: var(--text-primary);
+    font-size: 18px;
+    line-height: 1;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: background 0.15s ease, border-color 0.15s ease;
+}
+.date-nav-btn:hover { background: var(--bg-page); border-color: #d5d8e0; }
+.date-nav-btn:focus-visible { outline: 2px solid #4285F4; outline-offset: 2px; }
+
+.date-display {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    background: transparent;
+    border: none;
+    padding: 2px 10px;
+    cursor: pointer;
+    font-family: inherit;
+    border-radius: 10px;
+}
+.date-display:hover { background: var(--bg-page); }
+.date-display:focus-visible { outline: 2px solid #4285F4; outline-offset: 2px; }
+
+.date-weekday {
+    font-size: 11.5px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+}
+
+.date-full-row {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+}
+
+.date-full {
+    font-size: 21px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    color: var(--text-primary);
+    font-variant-numeric: tabular-nums;
+}
+
+.date-relative {
+    font-size: 11.5px;
+    font-weight: 600;
+    padding: 2px 9px;
+    border-radius: 999px;
+    background: #e8f0fe;
+    color: #1967d2;
+}
+.date-relative.is-past { background: #f0f1f4; color: var(--text-muted); }
+.date-relative.is-future { background: #fef3dc; color: #93650a; }
+
+.date-input-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+    pointer-events: none;
 }
 
 .btn {
@@ -98,70 +180,12 @@ body {
 }
 .btn-primary:hover { background: #343b4d; }
 
-#datePicker {
-    padding: 5px 8px;
-    border-radius: 6px;
-    border: none;
-    background: transparent;
-    font-family: inherit;
-    font-size: 13.5px;
-    color: var(--text-primary);
-}
-
 .last-updated { font-size: 12px; color: var(--text-muted); }
 
 main { padding: 20px 24px 32px; max-width: 1400px; margin: 0 auto; }
 
-.status-bar {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-    gap: 12px;
-    margin-bottom: 20px;
-}
-
-.status-pill {
-    padding: 14px 16px;
-    border-radius: 14px;
-    background: #fff;
-    border: 1px solid var(--border-color);
-    box-shadow: var(--shadow-soft);
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-}
-
-.status-pill-head {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-}
-
-.status-pill .room-dot {
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    flex-shrink: 0;
-}
-
-.status-pill .room-name {
-    font-weight: 600;
-    font-size: 13.5px;
-    letter-spacing: -0.01em;
-}
-
-.status-pill .room-state {
-    font-size: 11.5px;
-    font-weight: 600;
-    display: inline-block;
-    padding: 3px 9px;
-    border-radius: 999px;
-    width: fit-content;
-}
-
 .state-available { background: var(--available-bg); color: var(--available-text); }
 .state-occupied { background: var(--occupied-bg); color: var(--occupied-text); }
-
-.status-pill .room-meta { font-size: 12px; color: var(--text-muted); }
 
 .error-banner {
     background: #fdecec;
@@ -307,21 +331,16 @@ main { padding: 20px 24px 32px; max-width: 1400px; margin: 0 auto; }
     }
     main { padding: 14px 12px 24px; }
 
-    .topbar {
-        padding: 12px 14px;
-        flex-direction: column;
-        align-items: stretch;
-        gap: 10px;
-    }
+    .topbar { padding: 12px 14px 14px; gap: 10px; }
     .topbar h1 { font-size: 14px; }
-    .topbar-controls { justify-content: space-between; width: 100%; }
-    .date-nav { flex: 1 1 auto; justify-content: center; }
-    #datePicker { flex: 1 1 auto; min-width: 0; }
     .last-updated { display: none; }
+
+    .date-hero { gap: 10px; }
+    .date-nav-btn { width: 30px; height: 30px; font-size: 16px; }
+    .date-full { font-size: 17px; }
 
     .room-header-cell { font-size: 11.5px; padding: 10px 6px; }
     .event-block { font-size: 11px; padding: 4px 6px; }
-    .status-pill { padding: 10px 12px; }
 
     .modal-box { padding: 18px; max-height: 85vh; overflow-y: auto; }
     .modal-row { flex-wrap: wrap; row-gap: 2px; }

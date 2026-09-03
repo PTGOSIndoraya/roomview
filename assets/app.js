@@ -27,8 +27,15 @@
         return EVENT_COLORS[hash % EVENT_COLORS.length];
     }
 
+    const DAY_NAMES = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', "Jum'at", 'Sabtu'];
+    const MONTH_NAMES = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+
     const datePicker = document.getElementById('datePicker');
-    const statusBar = document.getElementById('statusBar');
+    const dateTrigger = document.getElementById('dateTrigger');
+    const dateWeekday = document.getElementById('dateWeekday');
+    const dateFull = document.getElementById('dateFull');
+    const dateRelative = document.getElementById('dateRelative');
+    const errorBanner = document.getElementById('errorBanner');
     const roomHeaders = document.getElementById('roomHeaders');
     const timeCol = document.getElementById('timeCol');
     const roomColumns = document.getElementById('roomColumns');
@@ -133,8 +140,35 @@
         }
     }
 
+    function updateDateHero(dateStr) {
+        const [y, m, d] = dateStr.split('-').map(Number);
+        const selected = new Date(y, m - 1, d);
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
+        const diffDays = Math.round((selected - today) / 86400000);
+
+        dateWeekday.textContent = DAY_NAMES[selected.getDay()];
+        dateFull.textContent = `${d} ${MONTH_NAMES[m - 1]} ${y}`;
+
+        dateRelative.classList.remove('is-past', 'is-future');
+        if (diffDays === 0) {
+            dateRelative.textContent = 'Hari ini';
+            dateRelative.hidden = false;
+        } else if (diffDays === 1) {
+            dateRelative.textContent = 'Besok';
+            dateRelative.classList.add('is-future');
+            dateRelative.hidden = false;
+        } else if (diffDays === -1) {
+            dateRelative.textContent = 'Kemarin';
+            dateRelative.classList.add('is-past');
+            dateRelative.hidden = false;
+        } else {
+            dateRelative.hidden = true;
+        }
+    }
+
     function render(data) {
-        statusBar.innerHTML = '';
+        errorBanner.innerHTML = '';
         roomHeaders.innerHTML = '';
         roomColumns.innerHTML = '';
         roomColumns.style.height = totalHeight + 'px';
@@ -145,29 +179,6 @@
 
         data.rooms.forEach((room, idx) => {
             const color = ROOM_COLORS[idx % ROOM_COLORS.length];
-
-            const currentEvent = isToday ? room.events.find(ev => {
-                const s = new Date(ev.start);
-                const e = new Date(ev.end);
-                return now >= s && now <= e;
-            }) : null;
-
-            const pill = document.createElement('div');
-            pill.className = 'status-pill';
-            pill.innerHTML = `
-                <div class="status-pill-head">
-                    <span class="room-dot" style="background:${color}"></span>
-                    <span class="room-name">${escapeHtml(room.name)}</span>
-                </div>
-                <span class="room-state ${currentEvent ? 'state-occupied' : 'state-available'}">
-                    ${currentEvent ? 'Occupied' : 'Available'}
-                </span>
-                <div class="room-meta">${currentEvent
-                    ? 'Sampai ' + fmtTime(new Date(currentEvent.end)) + ' &middot; ' + escapeHtml(currentEvent.title)
-                    : (room.events.length ? room.events.length + ' meeting hari ini' : 'Tidak ada jadwal')}
-                </div>
-            `;
-            statusBar.appendChild(pill);
 
             const headerCell = document.createElement('div');
             headerCell.className = 'room-header-cell';
@@ -217,11 +228,12 @@
     }
 
     function showError(message) {
-        statusBar.innerHTML = `<div class="error-banner">Gagal memuat data: ${message}</div>`;
+        errorBanner.innerHTML = `<div class="error-banner">Gagal memuat data: ${message}</div>`;
     }
 
     function load() {
         const date = datePicker.value || todayStr();
+        updateDateHero(date);
         fetch('api/rooms-events.php?date=' + encodeURIComponent(date))
             .then(res => res.json())
             .then(data => {
@@ -251,6 +263,13 @@
     document.getElementById('todayBtn').addEventListener('click', () => {
         datePicker.value = todayStr();
         load();
+    });
+    dateTrigger.addEventListener('click', () => {
+        if (typeof datePicker.showPicker === 'function') {
+            datePicker.showPicker();
+        } else {
+            datePicker.click();
+        }
     });
     datePicker.addEventListener('change', load);
 

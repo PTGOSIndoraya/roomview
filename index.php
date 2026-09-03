@@ -15,23 +15,33 @@ $config = require __DIR__ . '/config.php';
 <body>
 
 <header class="topbar">
-    <div class="topbar-brand">
-        <span class="topbar-dot"></span>
-        <h1>Monitoring Ruang Meeting</h1>
-    </div>
-    <div class="topbar-controls">
-        <div class="date-nav">
-            <button id="prevDay" class="btn btn-icon" aria-label="Hari sebelumnya">&lsaquo;</button>
-            <input type="date" id="datePicker">
-            <button id="nextDay" class="btn btn-icon" aria-label="Hari berikutnya">&rsaquo;</button>
+    <div class="topbar-top">
+        <div class="topbar-brand">
+            <span class="topbar-dot"></span>
+            <h1>Monitoring Ruang Meeting</h1>
         </div>
-        <button id="todayBtn" class="btn btn-primary">Hari ini</button>
-        <span id="lastUpdated" class="last-updated"></span>
+        <div class="topbar-top-right">
+            <span id="lastUpdated" class="last-updated"></span>
+            <button id="todayBtn" class="btn btn-primary">Hari ini</button>
+        </div>
+    </div>
+
+    <div class="date-hero">
+        <button id="prevDay" class="date-nav-btn" aria-label="Hari sebelumnya">&lsaquo;</button>
+        <button id="dateTrigger" class="date-display" aria-label="Pilih tanggal">
+            <span class="date-weekday" id="dateWeekday">Senin</span>
+            <span class="date-full-row">
+                <span class="date-full" id="dateFull">1 Januari 2026</span>
+                <span class="date-relative" id="dateRelative" hidden></span>
+            </span>
+        </button>
+        <button id="nextDay" class="date-nav-btn" aria-label="Hari berikutnya">&rsaquo;</button>
+        <input type="date" id="datePicker" class="date-input-hidden">
     </div>
 </header>
 
 <main>
-    <div id="statusBar" class="status-bar"></div>
+    <div id="errorBanner"></div>
     <div id="calendarWrap" class="calendar-wrap">
         <div class="calendar-scroll-x">
             <div class="calendar-header">
