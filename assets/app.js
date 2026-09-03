@@ -6,6 +6,7 @@
     const dayEndMin = dayEndH * 60 + dayEndM;
     const totalMin = dayEndMin - dayStartMin;
     const PX_PER_MIN = 1; // 60px per hour
+    const totalHeight = totalMin * PX_PER_MIN;
 
     const ROOM_COLORS = ['#4285F4', '#0B8043', '#8E24AA', '#E37400', '#D50000', '#039BE5', '#616161'];
     const EVENT_COLORS = [
@@ -28,21 +29,41 @@
     }
 
     const DAY_NAMES = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', "Jum'at", 'Sabtu'];
+    const DAY_ABBR = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
     const MONTH_NAMES = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+    const MONTH_ABBR = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 
+    // ---- DOM refs ----
     const datePicker = document.getElementById('datePicker');
     const dateTrigger = document.getElementById('dateTrigger');
     const dateWeekday = document.getElementById('dateWeekday');
     const dateFull = document.getElementById('dateFull');
     const dateRelative = document.getElementById('dateRelative');
     const errorBanner = document.getElementById('errorBanner');
+    const roomLegend = document.getElementById('roomLegend');
+    const lastUpdated = document.getElementById('lastUpdated');
+
+    const panels = {
+        day: document.getElementById('panel-day'),
+        week: document.getElementById('panel-week'),
+        month: document.getElementById('panel-month'),
+    };
+    const viewButtons = document.querySelectorAll('.view-switch button');
+
     const roomHeaders = document.getElementById('roomHeaders');
     const timeCol = document.getElementById('timeCol');
     const roomColumns = document.getElementById('roomColumns');
-    const lastUpdated = document.getElementById('lastUpdated');
+
+    const weekGrid = document.getElementById('weekGrid');
+    const monthGrid = document.getElementById('monthGrid');
+
     const modalOverlay = document.getElementById('eventModalOverlay');
     const modalBody = document.getElementById('modalBody');
     const modalClose = document.getElementById('modalClose');
+
+    const dayModalOverlay = document.getElementById('dayModalOverlay');
+    const dayModalBody = document.getElementById('dayModalBody');
+    const dayModalClose = document.getElementById('dayModalClose');
 
     const RESPONSE_LABEL = {
         organizer: 'Organizer',
@@ -53,11 +74,58 @@
         none: 'Belum respon',
     };
 
+    let currentView = 'day';
+    let refreshTimer = null;
+
     function escapeHtml(str) {
         const div = document.createElement('div');
         div.textContent = str;
         return div.innerHTML;
     }
+
+    function pad(n) { return n < 10 ? '0' + n : '' + n; }
+
+    function fmtDate(dateObj) {
+        return dateObj.getFullYear() + '-' + pad(dateObj.getMonth() + 1) + '-' + pad(dateObj.getDate());
+    }
+
+    function parseDateStr(str) {
+        const [y, m, d] = str.split('-').map(Number);
+        return new Date(y, m - 1, d);
+    }
+
+    function addDays(dateObj, n) {
+        const d = new Date(dateObj);
+        d.setDate(d.getDate() + n);
+        return d;
+    }
+
+    function startOfWeek(dateObj) {
+        const dow = dateObj.getDay(); // 0=Sun..6=Sat
+        const diffToMonday = (dow + 6) % 7;
+        return addDays(dateObj, -diffToMonday);
+    }
+
+    function todayStr() { return fmtDate(new Date()); }
+
+    function isSameDate(a, b) {
+        return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+    }
+
+    function minutesSinceMidnight(dateObj) {
+        return dateObj.getHours() * 60 + dateObj.getMinutes() + dateObj.getSeconds() / 60;
+    }
+
+    function yFromMinutes(min) {
+        const clamped = Math.max(dayStartMin, Math.min(dayEndMin, min));
+        return (clamped - dayStartMin) * PX_PER_MIN;
+    }
+
+    function fmtTime(dateObj) {
+        return pad(dateObj.getHours()) + ':' + pad(dateObj.getMinutes());
+    }
+
+    // ---- Event modal (day view, per-meeting detail) ----
 
     function openEventModal(ev, roomName, color) {
         const start = new Date(ev.start);
@@ -82,40 +150,97 @@
         modalOverlay.hidden = false;
     }
 
-    function closeEventModal() {
-        modalOverlay.hidden = true;
-    }
+    function closeEventModal() { modalOverlay.hidden = true; }
 
     modalClose.addEventListener('click', closeEventModal);
-    modalOverlay.addEventListener('click', (e) => {
-        if (e.target === modalOverlay) closeEventModal();
-    });
+    modalOverlay.addEventListener('click', (e) => { if (e.target === modalOverlay) closeEventModal(); });
+
+    // ---- Day-summary modal (month view, click a date) ----
+
+    function openDayModal(dateObj, entries) {
+        const listHtml = entries.length
+            ? '<div class="modal-event-list">' + entries.map(e => `
+                <div class="modal-event">
+                    <span class="dot" style="background:${ROOM_COLORS[e.roomIdx % ROOM_COLORS.length]}"></span>
+                    <div class="info">
+                        <span class="ev-title">${escapeHtml(e.title)}</span>
+                        <span class="ev-meta">${fmtTime(e.start)}-${fmtTime(e.end)} &middot; ${escapeHtml(e.roomName)}</span>
+                    </div>
+                </div>
+              `).join('') + '</div>'
+            : '<div class="modal-empty">Tidak ada meeting terjadwal di tanggal ini.</div>';
+
+        dayModalBody.innerHTML = `
+            <div class="modal-date">${DAY_NAMES[dateObj.getDay()]}</div>
+            <div class="modal-title">${dateObj.getDate()} ${MONTH_NAMES[dateObj.getMonth()]} ${dateObj.getFullYear()}</div>
+            ${listHtml}
+        `;
+        dayModalOverlay.hidden = false;
+    }
+
+    function closeDayModal() { dayModalOverlay.hidden = true; }
+
+    dayModalClose.addEventListener('click', closeDayModal);
+    dayModalOverlay.addEventListener('click', (e) => { if (e.target === dayModalOverlay) closeDayModal(); });
+
     document.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape') closeEventModal();
+        if (e.key !== 'Escape') return;
+        closeEventModal();
+        closeDayModal();
     });
 
-    let refreshTimer = null;
-    const totalHeight = totalMin * PX_PER_MIN;
+    // ---- Header (date hero) ----
 
-    function todayStr() {
-        const d = new Date();
-        return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+    function updateDateHero(anchorStr) {
+        const anchor = parseDateStr(anchorStr);
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
+
+        dateRelative.classList.remove('is-past', 'is-future');
+
+        if (currentView === 'day') {
+            const diffDays = Math.round((anchor - today) / 86400000);
+            dateWeekday.textContent = DAY_NAMES[anchor.getDay()];
+            dateFull.textContent = `${anchor.getDate()} ${MONTH_NAMES[anchor.getMonth()]} ${anchor.getFullYear()}`;
+            if (diffDays === 0) {
+                dateRelative.textContent = 'Hari ini'; dateRelative.hidden = false;
+            } else if (diffDays === 1) {
+                dateRelative.textContent = 'Besok'; dateRelative.classList.add('is-future'); dateRelative.hidden = false;
+            } else if (diffDays === -1) {
+                dateRelative.textContent = 'Kemarin'; dateRelative.classList.add('is-past'); dateRelative.hidden = false;
+            } else {
+                dateRelative.hidden = true;
+            }
+        } else if (currentView === 'week') {
+            const ws = startOfWeek(anchor);
+            const we = addDays(ws, 6);
+            dateWeekday.textContent = 'Minggu';
+            dateFull.textContent = ws.getMonth() === we.getMonth()
+                ? `${ws.getDate()}-${we.getDate()} ${MONTH_ABBR[we.getMonth()]} ${we.getFullYear()}`
+                : `${ws.getDate()} ${MONTH_ABBR[ws.getMonth()]} - ${we.getDate()} ${MONTH_ABBR[we.getMonth()]} ${we.getFullYear()}`;
+            const isCurrentWeek = isSameDate(startOfWeek(today), ws);
+            dateRelative.hidden = !isCurrentWeek;
+            if (isCurrentWeek) dateRelative.textContent = 'Minggu ini';
+        } else {
+            dateWeekday.textContent = 'Bulan';
+            dateFull.textContent = `${MONTH_NAMES[anchor.getMonth()]} ${anchor.getFullYear()}`;
+            const isCurrentMonth = anchor.getMonth() === today.getMonth() && anchor.getFullYear() === today.getFullYear();
+            dateRelative.hidden = !isCurrentMonth;
+            if (isCurrentMonth) dateRelative.textContent = 'Bulan ini';
+        }
     }
 
-    function pad(n) { return n < 10 ? '0' + n : '' + n; }
-
-    function minutesSinceMidnight(dateObj) {
-        return dateObj.getHours() * 60 + dateObj.getMinutes() + dateObj.getSeconds() / 60;
+    function renderLegend(rooms) {
+        roomLegend.innerHTML = '';
+        rooms.forEach((room, idx) => {
+            const span = document.createElement('span');
+            span.innerHTML = `<span class="legend-dot" style="background:${ROOM_COLORS[idx % ROOM_COLORS.length]}"></span>${escapeHtml(room.name)}`;
+            roomLegend.appendChild(span);
+        });
+        roomLegend.hidden = currentView === 'day';
     }
 
-    function yFromMinutes(min) {
-        const clamped = Math.max(dayStartMin, Math.min(dayEndMin, min));
-        return (clamped - dayStartMin) * PX_PER_MIN;
-    }
-
-    function fmtTime(dateObj) {
-        return pad(dateObj.getHours()) + ':' + pad(dateObj.getMinutes());
-    }
+    // ---- Day view ----
 
     function buildTimeColAndGridlines(container) {
         container.innerHTML = '';
@@ -140,35 +265,7 @@
         }
     }
 
-    function updateDateHero(dateStr) {
-        const [y, m, d] = dateStr.split('-').map(Number);
-        const selected = new Date(y, m - 1, d);
-        const today = new Date();
-        today.setHours(0, 0, 0, 0);
-        const diffDays = Math.round((selected - today) / 86400000);
-
-        dateWeekday.textContent = DAY_NAMES[selected.getDay()];
-        dateFull.textContent = `${d} ${MONTH_NAMES[m - 1]} ${y}`;
-
-        dateRelative.classList.remove('is-past', 'is-future');
-        if (diffDays === 0) {
-            dateRelative.textContent = 'Hari ini';
-            dateRelative.hidden = false;
-        } else if (diffDays === 1) {
-            dateRelative.textContent = 'Besok';
-            dateRelative.classList.add('is-future');
-            dateRelative.hidden = false;
-        } else if (diffDays === -1) {
-            dateRelative.textContent = 'Kemarin';
-            dateRelative.classList.add('is-past');
-            dateRelative.hidden = false;
-        } else {
-            dateRelative.hidden = true;
-        }
-    }
-
-    function render(data) {
-        errorBanner.innerHTML = '';
+    function renderDay(data) {
         roomHeaders.innerHTML = '';
         roomColumns.innerHTML = '';
         roomColumns.style.height = totalHeight + 'px';
@@ -223,33 +320,183 @@
 
             roomColumns.appendChild(col);
         });
-
-        lastUpdated.textContent = 'Update terakhir: ' + fmtTime(new Date());
     }
+
+    // ---- Shared: bucket events by date across rooms ----
+
+    function bucketEventsByDate(rooms) {
+        const map = {};
+        rooms.forEach((room, roomIdx) => {
+            room.events.forEach(ev => {
+                const start = new Date(ev.start);
+                const end = new Date(ev.end);
+                const key = fmtDate(start);
+                if (!map[key]) map[key] = [];
+                map[key].push({
+                    id: ev.id, title: ev.title, start, end,
+                    roomIdx, roomName: room.name,
+                });
+            });
+        });
+        Object.values(map).forEach(list => list.sort((a, b) => a.start - b.start));
+        return map;
+    }
+
+    // ---- Week view ----
+
+    function renderWeek(data, anchorStr) {
+        weekGrid.innerHTML = '';
+        const ws = startOfWeek(parseDateStr(anchorStr));
+        const days = [0, 1, 2, 3, 4, 5, 6].map(n => addDays(ws, n));
+        const byDate = bucketEventsByDate(data.rooms);
+        const today = new Date();
+
+        weekGrid.appendChild(el('div', 'week-corner', 'Ruangan'));
+        days.forEach(d => {
+            const isToday = isSameDate(d, today);
+            weekGrid.appendChild(el('div', 'week-day-head' + (isToday ? ' is-today' : ''),
+                `<span class="wd">${DAY_ABBR[d.getDay()]}</span><span class="dn">${d.getDate()}</span>`));
+        });
+
+        data.rooms.forEach((room, roomIdx) => {
+            const color = ROOM_COLORS[roomIdx % ROOM_COLORS.length];
+            weekGrid.appendChild(el('div', 'week-room-label', `<span class="legend-dot" style="background:${color}"></span>${escapeHtml(room.name)}`));
+
+            days.forEach(d => {
+                const key = fmtDate(d);
+                const entries = (byDate[key] || []).filter(e => e.roomIdx === roomIdx);
+                const cell = el('div', 'week-cell');
+                entries.slice(0, 2).forEach(entry => {
+                    const pill = el('div', 'week-pill', escapeHtml(entry.title));
+                    pill.style.background = color + '1a';
+                    pill.style.color = color;
+                    pill.style.borderColor = color + '40';
+                    pill.title = `${fmtTime(entry.start)}-${fmtTime(entry.end)} ${entry.title}`;
+                    cell.appendChild(pill);
+                });
+                if (entries.length > 2) {
+                    cell.appendChild(el('div', 'week-more', `+${entries.length - 2} lainnya`));
+                }
+                weekGrid.appendChild(cell);
+            });
+        });
+    }
+
+    // ---- Month view ----
+
+    function renderMonth(data, anchorStr) {
+        monthGrid.innerHTML = '';
+        const anchor = parseDateStr(anchorStr);
+        const year = anchor.getFullYear();
+        const month = anchor.getMonth();
+        const monthStart = new Date(year, month, 1);
+        const monthEnd = new Date(year, month + 1, 0);
+        const gridStart = addDays(monthStart, -((monthStart.getDay() + 6) % 7));
+        const byDate = bucketEventsByDate(data.rooms);
+        const today = new Date();
+
+        const cells = [];
+        let cur = gridStart;
+        do {
+            cells.push(new Date(cur));
+            cur = addDays(cur, 1);
+        } while (cur <= monthEnd || cells.length % 7 !== 0);
+
+        cells.forEach(d => {
+            const outside = d.getMonth() !== month;
+            const cell = el('div', 'month-cell' + (outside ? ' is-outside' : ''));
+            const isToday = isSameDate(d, today);
+            cell.appendChild(el('span', 'month-daynum' + (isToday ? ' is-today' : ''), String(d.getDate())));
+
+            const entries = outside ? [] : (byDate[fmtDate(d)] || []);
+            if (entries.length) {
+                const roomIdxs = [...new Set(entries.map(e => e.roomIdx))];
+                const dots = el('div', 'month-dots');
+                roomIdxs.forEach(ri => {
+                    const dot = el('span', 'month-dot');
+                    dot.style.background = ROOM_COLORS[ri % ROOM_COLORS.length];
+                    dots.appendChild(dot);
+                });
+                cell.appendChild(dots);
+                cell.appendChild(el('span', 'month-count', `${entries.length} meeting`));
+            }
+
+            if (!outside) {
+                cell.classList.add('is-clickable');
+                cell.setAttribute('tabindex', '0');
+                cell.setAttribute('role', 'button');
+                cell.setAttribute('aria-label', `Lihat detail ${d.getDate()} ${MONTH_NAMES[d.getMonth()]} ${d.getFullYear()}`);
+                const handler = () => openDayModal(d, entries);
+                cell.addEventListener('click', handler);
+                cell.addEventListener('keydown', (e) => {
+                    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handler(); }
+                });
+            }
+
+            monthGrid.appendChild(cell);
+        });
+    }
+
+    function el(tag, cls, html) {
+        const e = document.createElement(tag);
+        if (cls) e.className = cls;
+        if (html !== undefined) e.innerHTML = html;
+        return e;
+    }
+
+    // ---- Data loading ----
 
     function showError(message) {
         errorBanner.innerHTML = `<div class="error-banner">Gagal memuat data: ${message}</div>`;
     }
 
+    function buildUrl(anchorStr) {
+        if (currentView === 'day') {
+            return `api/rooms-events.php?start=${anchorStr}&end=${anchorStr}`;
+        }
+        if (currentView === 'week') {
+            const ws = startOfWeek(parseDateStr(anchorStr));
+            const we = addDays(ws, 6);
+            return `api/rooms-events.php?start=${fmtDate(ws)}&end=${fmtDate(we)}`;
+        }
+        const anchor = parseDateStr(anchorStr);
+        const monthStart = new Date(anchor.getFullYear(), anchor.getMonth(), 1);
+        const monthEnd = new Date(anchor.getFullYear(), anchor.getMonth() + 1, 0);
+        return `api/rooms-events.php?start=${fmtDate(monthStart)}&end=${fmtDate(monthEnd)}`;
+    }
+
     function load() {
-        const date = datePicker.value || todayStr();
-        updateDateHero(date);
-        fetch('api/rooms-events.php?date=' + encodeURIComponent(date))
+        const anchor = datePicker.value || todayStr();
+        updateDateHero(anchor);
+        errorBanner.innerHTML = '';
+
+        fetch(buildUrl(anchor))
             .then(res => res.json())
             .then(data => {
-                if (data.error) {
-                    showError(data.error);
-                    return;
-                }
-                render(data);
+                if (data.error) { showError(data.error); return; }
+                renderLegend(data.rooms);
+                if (currentView === 'day') renderDay(data);
+                else if (currentView === 'week') renderWeek(data, anchor);
+                else renderMonth(data, anchor);
+                lastUpdated.textContent = 'Update terakhir: ' + fmtTime(new Date());
             })
             .catch(err => showError(err.message));
     }
 
-    function shiftDate(days) {
-        const current = new Date(datePicker.value || todayStr());
-        current.setDate(current.getDate() + days);
-        datePicker.value = current.getFullYear() + '-' + pad(current.getMonth() + 1) + '-' + pad(current.getDate());
+    function setView(view) {
+        if (view === currentView) return;
+        currentView = view;
+        viewButtons.forEach(b => b.classList.toggle('active', b.dataset.view === view));
+        Object.entries(panels).forEach(([key, panel]) => panel.classList.toggle('active', key === view));
+        load();
+    }
+
+    function shiftDate(delta) {
+        const current = parseDateStr(datePicker.value || todayStr());
+        if (currentView === 'day') current.setDate(current.getDate() + delta);
+        else if (currentView === 'week') current.setDate(current.getDate() + delta * 7);
+        else current.setMonth(current.getMonth() + delta, 1);
+        datePicker.value = fmtDate(current);
         load();
     }
 
@@ -258,6 +505,8 @@
         refreshTimer = setInterval(load, cfg.refreshIntervalMs);
     }
 
+    viewButtons.forEach(b => b.addEventListener('click', () => setView(b.dataset.view)));
+
     document.getElementById('prevDay').addEventListener('click', () => shiftDate(-1));
     document.getElementById('nextDay').addEventListener('click', () => shiftDate(1));
     document.getElementById('todayBtn').addEventListener('click', () => {
@@ -265,11 +514,8 @@
         load();
     });
     dateTrigger.addEventListener('click', () => {
-        if (typeof datePicker.showPicker === 'function') {
-            datePicker.showPicker();
-        } else {
-            datePicker.click();
-        }
+        if (typeof datePicker.showPicker === 'function') datePicker.showPicker();
+        else datePicker.click();
     });
     datePicker.addEventListener('change', load);
 

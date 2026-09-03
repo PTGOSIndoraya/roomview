@@ -57,7 +57,7 @@ function graph_get_room_events(string $roomEmail, string $accessToken, string $s
         'startDateTime' => $start,
         'endDateTime' => $end,
         '$orderby' => 'start/dateTime',
-        '$top' => 50,
+        '$top' => 250,
     ]);
 
     $ch = curl_init($url);
