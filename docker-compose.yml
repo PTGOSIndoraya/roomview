@@ -1,0 +1,13 @@
+services:
+  roomview:
+    build: .
+    container_name: roomview
+    restart: unless-stopped
+    ports:
+      - "8081:80"
+    volumes:
+      - ./config.php:/var/www/html/config.php:ro
+      - storage:/var/www/html/storage
+
+volumes:
+  storage:
